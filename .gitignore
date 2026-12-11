@@ -1,0 +1,15 @@
+# R session files
+.Rhistory
+.RData
+.Rproj.user/
+.Ruserdata
+
+# API keys: never commit
+.Renviron
+.env
+
+# OS and knit by-products
+.DS_Store
+Thumbs.db
+*_cache/
+Rplots.pdf
