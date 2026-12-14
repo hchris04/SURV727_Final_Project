@@ -151,13 +151,13 @@ knitr::kable(table1, booktabs = TRUE, align = "llrrrrr",
 
 Defense PAC funding share was positively associated with overall support in both parties (Figure 2), though the correlations were weak (Democrats r = `r fmt(party_cor$r[party_cor$party == "D"], 3)`; Republicans r = `r fmt(party_cor$r[party_cor$party == "R"], 3)`), indicating variation in support among members with similar funding.
 
-```{r figure2, fig.cap = "Association between defense PAC funding share and legislative support by political party. Each point represents one member-Congress observation from the 117th and 118th Congresses. Solid lines represent unadjusted linear regression estimates within each party. Points are vertically jittered to reduce overlap. An interactive version is available in the GitHub repository (output/visual2\\_interactive.html).", fig.width = 9, fig.height = 5.5}
+```{r figure2, fig.cap = "Association between defense PAC funding share and legislative support by political party. Each point represents one member-Congress observation from the 117th and 118th Congresses. Solid lines represent unadjusted linear regression estimates within each party. Points are vertically jittered to reduce overlap. An interactive version is available in the GitHub repository (output/visual2\\_interactive.html).", fig.width = 9, fig.height = 5.5, out.width = "100%"}
 visual1
 ```
 
 The strength also varied by legislative category (Figure 3): Democrats' funding share was more correlated with NDAA support (r = `r fmt(leg_cor("Democrat", ndaa), 3)`) than aid (r = `r fmt(leg_cor("Democrat", aid), 3)`), while Republicans' was more correlated with aid (r = `r fmt(leg_cor("Republican", aid), 3)`) than NDAAs (r = `r fmt(leg_cor("Republican", ndaa), 3)`). All four correlations were positive, but the association was not equally strong across parties and bill types. HASC members received more than twice the average defense PAC share of nonmembers (`r pct(hasc_share[["HASC Member"]], 2)` vs. `r pct(hasc_share[["Nonmember"]], 2)`) and voted yes more often (`r pct(hasc_yes[["HASC Member"]])` vs. `r pct(hasc_yes[["Nonmember"]])`).
 
-```{r figure3, fig.cap = "Association between defense PAC funding share and legislative support by political party and legislative category. Each point represents one member-Congress observation with at least one yes or no vote in the corresponding legislative category. Solid lines represent unadjusted linear regression estimates within each subgroup. Points are vertically jittered to reduce overlap.", fig.width = 9, fig.height = 6.5}
+```{r figure3, fig.cap = "Association between defense PAC funding share and legislative support by political party and legislative category. Each point represents one member-Congress observation with at least one yes or no vote in the corresponding legislative category. Solid lines represent unadjusted linear regression estimates within each subgroup. Points are vertically jittered to reduce overlap.", fig.width = 9, fig.height = 6.5, out.width = "100%"}
 visual2
 ```
 
@@ -179,7 +179,7 @@ knitr::kable(table2, booktabs = TRUE, align = "lrrrr",
                               " members; HC1 standard errors clustered by member."))
 ```
 
-```{r figure4, fig.cap = "Estimated association between defense PAC funding share and legislative support. Points represent the estimated percentage-point difference in legislative yes-vote rates associated with one-percentage-point increases in defense PAC funding share. Bars are 95% member-clustered confidence intervals.", fig.width = 8, fig.height = 4.5}
+```{r figure4, fig.cap = "Estimated association between defense PAC funding share and legislative support. Points represent the estimated percentage-point difference in legislative yes-vote rates associated with one-percentage-point increases in defense PAC funding share. Bars are 95% member-clustered confidence intervals.", fig.width = 8, fig.height = 4.5, out.width = "100%"}
 visual5
 ```
 
@@ -187,7 +187,7 @@ visual5
 
 Clustering identified four profiles (Figure 5). Two clusters strongly supported both bill types but differed in funding: the higher-funded cluster (n = `r cs$n[1]`) received an average `r pct(cs$mean_defense_share[1], 2)` defense PAC share from about seven PACs, while the lower-funded cluster (n = `r cs$n[2]`) received `r pct(cs$mean_defense_share[2], 2)` from about 2.5 PACs yet had the highest NDAA (`r pct(cs$mean_ndaa_support[2], 0)`) and aid (`r pct(cs$mean_aid_support[2])`) support. The other two clusters received less than 0.5% but voted differently: an all-Republican cluster (n = `r cs$n[3]`) supported only `r pct(cs$mean_aid_support[3])` of aid votes, and a cluster that was about `r round(100 - cs$pct_republican[4])`% Democratic (n = `r cs$n[4]`) supported aid (`r pct(cs$mean_aid_support[4])`) but few NDAAs (`r pct(cs$mean_ndaa_support[4])`). HASC members made up `r round(cs$pct_hasc[1])`% of the higher-funded cluster and `r round(cs$pct_hasc[2])`% or less of the others.
 
-```{r figure5, fig.cap = paste0("Defense funding and voting profiles across four k-means clusters. Panel A displays standardized cluster means relative to the overall clustering sample; Panel B displays the corresponding means in their original units. Blue indicates above-average values and orange below-average values. N = ", n_cluster, " member-Congress observations."), fig.width = 10, fig.height = 5}
+```{r figure5, fig.cap = paste0("Defense funding and voting profiles across four k-means clusters. Panel A displays standardized cluster means relative to the overall clustering sample; Panel B displays the corresponding means in their original units. Blue indicates above-average values and orange below-average values. N = ", n_cluster, " member-Congress observations."), fig.width = 10, fig.height = 5, out.width = "100%"}
 visual4_combined
 ```
 
