@@ -4,10 +4,8 @@ library(htmlwidgets)
 library(cluster)
 library(sandwich)
 
-# figures are saved here for the paper
-dir.create("output", showWarnings = FALSE)
 
-analysis_data <- read_csv("data/clean/analysis_data.csv")
+analysis_data <- read_csv("analysis_data.csv")
 
 # label variables
 analysis_data <- analysis_data |>
@@ -53,8 +51,7 @@ plot_theme <- theme_minimal(base_size = 12) +
 
 
 
-#Visual 1 -----------
-# defense PAC funding share and overall legislative support
+#Visual 1: funding share and legislative support -----------
 set.seed(1234)
 visual1 <- ggplot(analysis_data, aes(
     x = defense_share,
@@ -89,14 +86,15 @@ visual1 <- ggplot(analysis_data, aes(
     x = "Defense PAC share of total campaign receipts",
     y = "Percentage of selected votes cast Yes",
     caption = paste0(
-      "Sources: OpenFEC and congressional roll-call records.",
-      "\nEach point represents one member-Congress observation.")
+      "Each point represents one member-Congress observation.")
   ) +
   plot_theme +
+  theme(
+    plot.margin = margin(t = 15, r = 20, b = 15, l = 15, unit = "pt")
+  ) +
   theme(legend.position = "none")
 
 visual1
-ggsave("output/visual1.png", visual1, width = 10, height = 6.5, dpi = 300, bg = "white")
 
 
 
@@ -119,7 +117,7 @@ interactive_data <- analysis_data |>
       round(pct_yes, 1), "%",
       "<br>Votes cast: ", votes_cast))
 
-visual1_interactive_base <- ggplot(
+visual2_interactive_base <- ggplot(
   interactive_data,
   aes(
     x = defense_share,
@@ -146,14 +144,14 @@ visual1_interactive_base <- ggplot(
   plot_theme +
   theme(legend.position = "none")
 
-visual1_interactive <- ggplotly(
-  visual1_interactive_base,
+visual2_interactive <- ggplotly(
+  visual2_interactive_base,
   tooltip = "text")
-visual1_interactive
+visual2_interactive
 
 saveWidget(
-  visual1_interactive,
-  file = "output/visual1_interactive.html",
+  visual2_interactive,
+  file = "visual2_interactive.html",
   selfcontained = TRUE)
 
 
@@ -220,17 +218,12 @@ visual2 <- ggplot(legislation_data, aes(
     title = "Defense PAC Funding and Support by Legislative Category",
     subtitle = "Comparing defense authorization and foreign military aid votes",
     x = "Defense PAC share of total campaign receipts",
-    y = "Percentage of selected votes cast Yes",
-    caption = paste(
-      "Sources: OpenFEC and congressional roll-call records.",
-      "\nObservations without recorded votes in a category are excluded."
-    )) +
+    y = "Percentage of selected votes cast Yes") +
   
   plot_theme +
   theme(legend.position = "none")
 
 visual2
-ggsave("output/visual2.png", visual2, width = 10, height = 6.5, dpi = 300, bg = "white")
 
 
 # correlations for party and legislation type
@@ -288,11 +281,9 @@ visual3 <- ggplot(supporting_data,
                      expand = expansion(mult = c(0, 0.20))) +
   labs(title = "Funding and Voting by Committee Membership",
        subtitle = "Average values, 117th and 118th Congresses",
-       x = NULL, y = "Average (%)",
-       caption = "Sources: OpenFEC and congressional roll-call records") +
+       x = NULL, y = "Average (%)") +
   plot_theme + theme(legend.position = "none")
 visual3
-ggsave("output/visual3.png", visual3, width = 10, height = 6.5, dpi = 300, bg = "white")
 
 
 # diff between committee members and nonmembers
@@ -426,20 +417,180 @@ visual4 <- ggplot(heatmap_data,
       "Cluster 1" = "Higher-funded\nbroad supporters",
       "Cluster 2" = "Lower-funded\nbroad supporters",
       "Cluster 3" = "Lower-funded\nmilitary aid opponents",
-      "Cluster 4" = "Lower-funded\nmilitary aid supporters"
+      "Cluster 4" = "Lower-funded\nNDAA opponents"
     )) +
   labs(title = "Defense Funding and Voting Profiles",
        subtitle = "K-means clusters of member-Congress observations",
        x = NULL, y = NULL,
        caption = paste0(
-         "Values represent standard deviations from the clustering sample mean.",
-         "\nPositive values are above average; negative values are below average."
-       )) +
+         "Standardized cluster means | 837 member-Congress observations")) +
   plot_theme + 
   theme(panel.grid = element_blank())
 visual4
-ggsave("output/visual4.png", visual4, width = 10, height = 6.5, dpi = 300, bg = "white")
 
+
+#visual 4: clustering | version 2 side by side ---------------
+# standardized cluster means
+cluster_standardized <- as_tibble(
+  kmeans_model$centers,
+  rownames = "cluster"
+) |>
+  pivot_longer(
+    cols = -cluster,
+    names_to = "variable",
+    values_to = "standardized_mean"
+  )
+
+
+# original cluster means
+cluster_original <- cluster_summary |>
+  mutate(cluster = as.character(cluster)) |>
+  select(
+    cluster,
+    defense_share = mean_defense_share,
+    n_defense_pacs = mean_number_pacs,
+    pct_yes_ndaa = mean_ndaa_support,
+    pct_yes_aid = mean_aid_support
+  ) |>
+  pivot_longer(
+    cols = -cluster,
+    names_to = "variable",
+    values_to = "original_mean"
+  )
+
+
+# combine standardized and original cluster means
+cluster_heatmap_data <- cluster_standardized |>
+  left_join(
+    cluster_original,
+    by = c("cluster", "variable")
+  ) |>
+  mutate(
+    cluster = factor(
+      cluster,
+      levels = c("1", "2", "3", "4")
+    ),
+    variable = factor(
+      variable,
+      levels = c(
+        "pct_yes_aid",
+        "pct_yes_ndaa",
+        "n_defense_pacs",
+        "defense_share"
+      )
+    ),
+    standardized_label = sprintf(
+      "%.2f", standardized_mean
+    ),
+    original_label = case_when(
+      variable == "defense_share" ~
+        sprintf("%.2f%%", original_mean),
+      variable == "n_defense_pacs" ~
+        sprintf("%.2f", original_mean),
+      variable %in% c("pct_yes_ndaa", "pct_yes_aid") ~
+        sprintf("%.1f%%", original_mean)
+    )
+  )
+
+print(cluster_heatmap_data, n = Inf)
+
+
+
+# panel A:
+cluster_panel_a <- cluster_heatmap_data |>
+  mutate(
+    panel = "Panel A. Standardized cluster means",
+    label = standardized_label
+  )
+
+
+#panel b:
+cluster_panel_b <- cluster_heatmap_data |>
+  mutate(
+    panel = "Panel B. Original cluster means",
+    label = original_label
+  )
+
+
+# combine heatmaps
+cluster_plot_data <- bind_rows(
+  cluster_panel_a,
+  cluster_panel_b
+) |>
+  mutate(
+    panel = factor(
+      panel,
+      levels = c(
+        "Panel A. Standardized cluster means",
+        "Panel B. Original cluster means"
+      )))
+print(cluster_plot_data, n = Inf)
+    
+
+visual4_combined <- ggplot(
+  cluster_plot_data,
+  aes(
+    x = cluster,
+    y = variable,
+    fill = standardized_mean
+  )) +
+  geom_tile(
+    color = "white",
+    linewidth = 1
+  ) + 
+  geom_text(
+    aes(label = label),
+    size = 4.5,
+    fontface = "bold"
+  ) +
+  scale_fill_gradient2(
+    low = "#B85C38",
+    mid = "white",
+    high = "#28689C",
+    midpoint = 0,
+    name = "Standardized mean"
+  ) +
+  scale_y_discrete(
+    labels = c(
+      defense_share = "Defense PAC\nfunding share",
+      n_defense_pacs = "Defense PAC\ncount",
+      pct_yes_ndaa = "NDAA vote\nsupport",
+      pct_yes_aid = "Foreign military\naid support"
+    )
+  ) +
+  scale_x_discrete(
+    labels = c(
+      "1" = "Higher-funded\nbroad supporters",
+      "2" = "Lower-funded\nbroad supporters",
+      "3" = "Lower-funded\nmilitary aid\nopponents",
+      "4" = "Lower-funded\nNDAA opponents"
+    )
+  ) +
+  facet_wrap(
+    ~ panel,
+    nrow = 1
+  ) +
+  labs(
+    x = NULL,
+    y = NULL
+  ) +
+  plot_theme +
+  theme(
+    panel.grid = element_blank(),
+    axis.text.x = element_text(
+      size = 9
+    ),
+    axis.text.y = element_text(
+      size = 10
+    ),
+    strip.text = element_text(
+      size = 12,
+      face = "bold"
+    ),
+    strip.background = element_blank(),
+    legend.position = "bottom"
+  )
+visual4_combined
 
 
 # Visual 5: regression ------
@@ -500,6 +651,13 @@ visual5 <- ggplot(coefficient_data, aes(x = model, y = estimate)) +
   geom_point(
     size = 3.5,
     color = "steelblue") +
+  geom_text(
+    aes(label = sprintf("%.2f", estimate)),
+    vjust = -1.1,
+    size = 3.8,
+    fontface = "bold",
+    color = "gray20"
+  ) +
   coord_flip() +
   scale_x_discrete(labels = ~ stringr::str_wrap(.x, width = 22)) +
   labs(
@@ -509,9 +667,7 @@ visual5 <- ggplot(coefficient_data, aes(x = model, y = estimate)) +
       "Estimated percentage-point difference in Yes vote rate",
       "\nper one-percentage-point increase in defense PAC funding share"),
     caption = paste0(
-      "Points represent regression coefficients.",
-      "\nLines represent 95% member-clustered confidence intervals.")) +
+      "95% member-clustered confidence intervals | N = 858")) +
   plot_theme
 
 visual5
-ggsave("output/visual5.png", visual5, width = 10, height = 6.5, dpi = 300, bg = "white")
