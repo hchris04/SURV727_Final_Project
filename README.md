@@ -12,14 +12,17 @@ Are U.S. House members who receive a greater share of their campaign funding fro
 ```
 collect_data.R          Step 1: downloads raw data from the FEC, Congress.gov, House Clerk and congress-legislators
 build_dataset.R         Step 2: cleans, links and combines the raw data into one analysis dataset
-final_proj_visuals.R    Step 3: regression, k-means clustering and all figures
-paper.Rmd               Step 4: the final paper (knit to PDF)
+analysis.Rmd            Step 3: correlations, regression, k-means clustering and all figures
+                        (knits to analysis.pdf, with code)
+paper.Rmd               Step 4: the final paper (knits to paper.pdf, no code). It reruns
+                        the code in analysis.Rmd, so every number and figure comes from the data
 
 data/
   raw/       Data downloaded by collect_data.R
   manual/    Hand-coded files (see below)
   clean/     analysis_data.csv (858 member-Congress observations) and flowchart_counts.csv
-output/      Figures and tables produced by final_proj_visuals.R
+output/      Figures produced by analysis.Rmd (visual1-5.png) and the
+             interactive version of Figure 2 (visual2_interactive.html)
 ```
 
 ## How to reproduce
@@ -34,14 +37,14 @@ output/      Figures and tables produced by final_proj_visuals.R
 2. **Install packages.**
    ```r
    install.packages(c("httr", "jsonlite", "xml2", "yaml", "tidyverse", "scales",
-                      "sandwich", "cluster", "plotly", "htmlwidgets", "rmarkdown"))
+                      "sandwich", "cluster", "plotly", "htmlwidgets", "rmarkdown", "knitr"))
    ```
 
 3. **Run the scripts in order** from the project folder (open the folder as an RStudio project, or `setwd()` to it):
    ```r
    source("collect_data.R")        # about 15 minutes; FEC limits requests to 1,000 per hour
    source("build_dataset.R")
-   source("final_proj_visuals.R")
+   rmarkdown::render("analysis.Rmd")
    rmarkdown::render("paper.Rmd")
    ```
    Steps 3 and 4 only need the files in `data/clean/`, so the analysis and paper can be reproduced without API keys.

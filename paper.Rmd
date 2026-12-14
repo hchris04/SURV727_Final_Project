@@ -1,0 +1,220 @@
+---
+title: "Defense PAC Contributions and Congressional Voting Behavior"
+author: "Riley Nelson and Hannah Christopher"
+date: "SURV727 | December 2026"
+output:
+  pdf_document:
+    fig_caption: true
+header-includes:
+  - \usepackage{float}
+  - \floatplacement{figure}{H}
+  - \floatplacement{table}{H}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE,
+                      fig.align = "center", fig.pos = "H")
+
+# Runs the code in analysis.Rmd (regression, clustering and all figures) from
+# the saved data in data/clean/, so the paper needs no API keys
+rmd_lines   <- readLines("analysis.Rmd")
+chunk_start <- grep("^```\\{r", rmd_lines)
+chunk_end   <- sapply(chunk_start, function(s) min(grep("^```\\s*$", rmd_lines)[grep("^```\\s*$", rmd_lines) > s]))
+analysis_code <- unlist(mapply(function(s, e) rmd_lines[(s + 1):(e - 1)],
+                               chunk_start, chunk_end))
+eval(parse(text = analysis_code), envir = knitr::knit_global())
+
+# ---- Numbers reported in the text ----
+fmt  <- function(x, d = 2) formatC(x, format = "f", digits = d)
+pct  <- function(x, d = 1) paste0(fmt(x, d), "%")
+
+flowchart <- read_csv("data/clean/flowchart_counts.csv", show_col_types = FALSE)
+n_start   <- sum(flowchart$n[flowchart$step == "All members in the roll call records"])
+n_day_one <- sum(flowchart$n[flowchart$step == "In office when the Congress began"])
+n_final   <- nrow(analysis_data)
+
+n_members <- n_distinct(analysis_data$bioguide_id)
+n_dem     <- sum(analysis_data$party == "D")
+n_rep     <- sum(analysis_data$party == "R")
+n_cluster <- nrow(cluster_data)
+
+share_median <- median(analysis_data$defense_share)
+share_mean   <- mean(analysis_data$defense_share)
+share_p90    <- quantile(analysis_data$defense_share, 0.9)
+share_zero   <- 100 * mean(analysis_data$defense_dollars == 0)
+all_yes      <- 100 * mean(analysis_data$pct_yes == 100)
+
+party_cor <- analysis_data |>
+  group_by(party) |>
+  summarise(r = cor(defense_share, pct_yes))
+leg_cor <- function(p, type) {
+  legislation_correlations$correlation[
+    legislation_correlations$party_label == p &
+      legislation_correlations$legislation_type == type]
+}
+ndaa <- "Defense Authorization (NDAA)"
+aid  <- "Foreign Military Aid"
+
+hasc_share <- setNames(hasc_summary$mean_defense_share, hasc_summary$hasc_label)
+hasc_yes   <- setNames(hasc_summary$mean_yes_rate, hasc_summary$hasc_label)
+
+coef_m1   <- coefficient_data$estimate[coefficient_data$model == "M1: Unadjusted"]
+coef_m4   <- coefficient_data$estimate[coefficient_data$model == "M4: + Congress"]
+reduction <- 100 * (coef_m1 - coef_m4) / coef_m1
+over_100  <- sum(fitted(model4) > 100)
+
+sil <- setNames(silhouette_data$score, silhouette_data$k)
+cs  <- cluster_summary
+```
+
+# Introduction
+
+Every year Congress passes the National Defense Authorization Act (NDAA), which sets policy and authorizes spending for the U.S. military. In recent years, the House has also voted on large foreign military aid packages. The companies that build the weapons that these bills fund also give money to congressional election campaigns through political action committees (PACs). Contractors have a direct financial stake in the outcome of defense legislation, so a connection between their contributions and members' votes would matter for public trust in how defense policy is made.
+
+In this paper, we ask: To what extent is the share of campaign receipts received from defense contractor PACs associated with subsequent legislative support among U.S. House members? We measure funding as a share of a campaign's total receipts rather than in dollars so that members with different fundraising totals can be compared. Studying both NDAAs and foreign military aid across the 117th and 118th Congresses (2021–2024) also lets us see whether the pattern holds across two types of defense legislation that divide the parties in different ways. Our study was guided by two research aims:
+
+1. Examine the association between defense PAC funding share and subsequent legislative support, accounting for party, House Armed Services Committee (HASC) membership, and Congress.
+2. Use k-means clustering to describe groups of members based on their defense PAC funding and legislative voting patterns.
+
+We find a consistent positive association, but funding alone does not explain the variation in legislative support. Our goal is to describe this association, not to establish that contributions cause votes.
+
+# Methods
+
+## Data Source
+
+**Campaign Contributions:** Using the Federal Election Commission's OpenFEC API, we collected Schedule B contributions from the PACs of the eight largest U.S.-headquartered defense contractors: Lockheed Martin, RTX, Boeing, Northrop Grumman, General Dynamics, L3Harris, HII, and Leidos (FEC, n.d.). Each Congress was paired with the preceding election cycle (2019–2020 for the 117th, 2021–2022 for the 118th), so contributions preceded the votes. We kept line 23 contributions to members' own campaign committees, excluding memo entries, leadership PACs, and joint fundraising committees, and netted out refunds, setting negative totals to zero. Members without contributions were assigned zero. Defense PAC share, our key predictor, is defense PAC dollars divided by total campaign receipts from the OpenFEC candidate totals endpoint, expressed as a percentage.
+
+**Votes:** We used eight final-passage votes: four NDAAs (fiscal years 2022–2025) and four foreign military aid bills (the 2022 Ukraine supplemental and the April 2024 Ukraine, Israel, and Indo-Pacific supplementals). Votes came from House Clerk records for the 117th Congress and the Congress.gov API for the 118th (Office of the Clerk, n.d.; Library of Congress, n.d.). Our outcome is the percentage of a member's yes or no votes that were yes, excluding "Present" and "Not Voting," computed overall and separately for NDAA and aid votes.
+
+**Linking and Sample:** We linked members across sources with the congress-legislators crosswalk, which maps BioGuide IDs to FEC candidate IDs (United States Project, n.d.), and hand-coded HASC membership from committee reports (U.S. House Committee on Armed Services, 2022–2024). Starting from `r n_start` member-Congresses in the roll-call records, we excluded `r n_start - n_day_one` special-election winners whose campaign data did not match their service and `r n_day_one - n_final` member without available receipts (Figure 1). The final sample has `r n_final` observations from `r n_members` members (`r n_dem` Democrats, `r n_rep` Republicans); the clustering sample (N = `r n_cluster`) excludes `r n_final - n_cluster` observations without aid votes.
+
+```{r figure1, fig.cap = "Analytical sample selection process. Counts represent member-Congress observations.", fig.width = 5, fig.height = 3.6, out.width = "55%"}
+by_congress <- function(step_name) {
+  x <- flowchart[flowchart$step == step_name, ]
+  paste0("117th: ", x$n[x$congress == 117], " | 118th: ", x$n[x$congress == 118])
+}
+cluster_counts <- table(cluster_data$congress)
+
+boxes <- tibble(
+  y     = c(3, 2, 1),
+  title = c("Roll Call Records Sample", "Eligibility and Data Checks", "Analytical Samples"),
+  body  = c(
+    paste0("n = ", n_start, "\n", by_congress("All members in the roll call records")),
+    paste0("n = ", n_final, "\n", by_congress("Has campaign receipts in the paired cycle")),
+    paste0("Regression: n = ", n_final, "    Clustering: n = ", n_cluster, "\n",
+           "117th: ", sum(analysis_data$congress == 117), " | 118th: ",
+           sum(analysis_data$congress == 118), "       117th: ", cluster_counts[["117"]],
+           " | 118th: ", cluster_counts[["118"]]))
+)
+
+ggplot(boxes) +
+  geom_rect(aes(xmin = 0, xmax = 10, ymin = y - 0.38, ymax = y + 0.38),
+            fill = "#FBE3C3", color = "#E0A458") +
+  geom_text(aes(x = 5, y = y + 0.16, label = title), fontface = "bold", size = 3.6) +
+  geom_text(aes(x = 5, y = y - 0.12, label = body), size = 2.9, lineheight = 0.9) +
+  annotate("segment", x = 5, xend = 5, y = c(2.62, 1.62), yend = c(2.38, 1.38),
+           arrow = arrow(length = unit(0.12, "cm")), color = "gray40") +
+  annotate("text", x = 10.2, y = 2.5, hjust = 0, size = 2.8, color = "gray30",
+           label = paste0("Excluded: ", n_start - n_day_one, " special-election winners;\n",
+                          n_day_one - n_final, " member without FEC receipts")) +
+  annotate("text", x = 10.2, y = 1.5, hjust = 0, size = 2.8, color = "gray30",
+           label = paste0("Clustering excludes ", n_final - n_cluster, "\nobservations without aid votes")) +
+  coord_cartesian(xlim = c(0, 15), clip = "off") +
+  theme_void()
+```
+
+Table 1 summarizes the data. The typical member received `r pct(share_median, 2)` of receipts from defense PACs (mean `r pct(share_mean, 2)`; 90th percentile `r pct(share_p90, 2)`), and `r pct(share_zero)` received no PAC contributions. Support was high overall: `r round(all_yes)`% of members voted yes on every key vote.
+
+```{r table1}
+table1 <- analysis_data |>
+  group_by(Congress = paste0(congress, "th"), Party = as.character(party)) |>
+  summarise(N = n(),
+            `Mean defense share` = pct(mean(defense_share), 2),
+            `Yes rate (all)`  = pct(mean(pct_yes)),
+            `Yes rate (NDAA)` = pct(mean(pct_yes_ndaa, na.rm = TRUE)),
+            `Yes rate (aid)`  = pct(mean(pct_yes_aid, na.rm = TRUE)),
+            .groups = "drop")
+
+knitr::kable(table1, booktabs = TRUE, align = "llrrrrr",
+             caption = "Defense PAC share and yes-vote rates by Congress and party. Values are mean member-Congress percentages; D = Democrat, R = Republican.")
+```
+
+## Statistical Analysis
+
+**Research Aim 1: Defense PAC Funding and Legislative Support.** We examined correlations and scatterplots by party and legislative category and compared HASC members with nonmembers. We then estimated four ordinary least squares (OLS) models of the overall yes-vote rate on funding share, adding party, HASC membership, and Congress in turn to see how the association changes with each control. Because most members appear in both Congresses, we used member-clustered HC1 standard errors and 95% confidence intervals. We also checked whether fitted values fell outside the possible 0–100% range.
+
+**Research Aim 2: Defense Funding and Voting Profiles.** To describe voting profiles and funding share, we applied k-means clustering to four variables standardized to mean zero and standard deviation one: defense PAC share, number of contributing defense PACs, NDAA support, and aid support. We tested K = 1–10 with 25 random starts each, using the elbow method and average silhouette width. Although nine clusters scored highest (`r fmt(sil[["9"]], 3)`), four clusters was the first silhouette peak (`r fmt(sil[["4"]], 3)`), near where improvement in within-cluster variation slowed, and was easier to interpret. We then compared each cluster's funding, voting, party, and HASC membership. All analyses used R (dplyr, tidyr, ggplot2, sandwich, cluster) with a fixed random seed.
+
+# Results
+
+## Defense PAC Funding and Legislative Support
+
+Defense PAC funding share was positively associated with overall support in both parties (Figure 2), though the correlations were weak (Democrats r = `r fmt(party_cor$r[party_cor$party == "D"], 3)`; Republicans r = `r fmt(party_cor$r[party_cor$party == "R"], 3)`), indicating variation in support among members with similar funding.
+
+```{r figure2, fig.cap = "Association between defense PAC funding share and legislative support by political party. Each point represents one member-Congress observation from the 117th and 118th Congresses. Solid lines represent unadjusted linear regression estimates within each party. Points are vertically jittered to reduce overlap. An interactive version is available in the GitHub repository (output/visual2\\_interactive.html).", fig.width = 9, fig.height = 5.5}
+visual1
+```
+
+The strength also varied by legislative category (Figure 3): Democrats' funding share was more correlated with NDAA support (r = `r fmt(leg_cor("Democrat", ndaa), 3)`) than aid (r = `r fmt(leg_cor("Democrat", aid), 3)`), while Republicans' was more correlated with aid (r = `r fmt(leg_cor("Republican", aid), 3)`) than NDAAs (r = `r fmt(leg_cor("Republican", ndaa), 3)`). All four correlations were positive, but the association was not equally strong across parties and bill types. HASC members received more than twice the average defense PAC share of nonmembers (`r pct(hasc_share[["HASC Member"]], 2)` vs. `r pct(hasc_share[["Nonmember"]], 2)`) and voted yes more often (`r pct(hasc_yes[["HASC Member"]])` vs. `r pct(hasc_yes[["Nonmember"]])`).
+
+```{r figure3, fig.cap = "Association between defense PAC funding share and legislative support by political party and legislative category. Each point represents one member-Congress observation with at least one yes or no vote in the corresponding legislative category. Solid lines represent unadjusted linear regression estimates within each subgroup. Points are vertically jittered to reduce overlap.", fig.width = 9, fig.height = 6.5}
+visual2
+```
+
+Without controls, a one-percentage-point higher funding share was associated with a `r fmt(coef_m1)`-point higher yes-vote rate (Table 2, Figure 4). Adding party barely changed the estimate, while adding HASC membership and Congress reduced it by `r round(reduction)`% to `r fmt(coef_m4)` points; it remained statistically significant in all four models (p < 0.001). Model diagnostics showed that `r over_100` of the `r n_final` fitted values exceeded 100%, a limitation of OLS for percentage outcomes.
+
+```{r table2}
+table2 <- coefficient_data |>
+  mutate(model = factor(as.character(model), levels = rev(levels(model)))) |>
+  arrange(model) |>
+  transmute(Model = sub("Committee", "HASC", as.character(model)),
+            Coefficient = fmt(estimate),
+            `Clustered SE` = fmt(std_error, 3),
+            `95% CI` = paste0(fmt(lower), " to ", fmt(upper)),
+            `p-value` = ifelse(p_value < 0.001, "<0.001", fmt(p_value, 3)))
+
+knitr::kable(table2, booktabs = TRUE, align = "lrrrr",
+             caption = paste0("Estimated association between defense PAC funding share and legislative support. N = ",
+                              n_final, " observations, ", n_members,
+                              " members; HC1 standard errors clustered by member."))
+```
+
+```{r figure4, fig.cap = "Estimated association between defense PAC funding share and legislative support. Points represent the estimated percentage-point difference in legislative yes-vote rates associated with one-percentage-point increases in defense PAC funding share. Bars are 95% member-clustered confidence intervals.", fig.width = 8, fig.height = 4.5}
+visual5
+```
+
+## Defense Funding and Voting Profiles
+
+Clustering identified four profiles (Figure 5). Two clusters strongly supported both bill types but differed in funding: the higher-funded cluster (n = `r cs$n[1]`) received an average `r pct(cs$mean_defense_share[1], 2)` defense PAC share from about seven PACs, while the lower-funded cluster (n = `r cs$n[2]`) received `r pct(cs$mean_defense_share[2], 2)` from about 2.5 PACs yet had the highest NDAA (`r pct(cs$mean_ndaa_support[2], 0)`) and aid (`r pct(cs$mean_aid_support[2])`) support. The other two clusters received less than 0.5% but voted differently: an all-Republican cluster (n = `r cs$n[3]`) supported only `r pct(cs$mean_aid_support[3])` of aid votes, and a cluster that was about `r round(100 - cs$pct_republican[4])`% Democratic (n = `r cs$n[4]`) supported aid (`r pct(cs$mean_aid_support[4])`) but few NDAAs (`r pct(cs$mean_ndaa_support[4])`). HASC members made up `r round(cs$pct_hasc[1])`% of the higher-funded cluster and `r round(cs$pct_hasc[2])`% or less of the others.
+
+```{r figure5, fig.cap = paste0("Defense funding and voting profiles across four k-means clusters. Panel A displays standardized cluster means relative to the overall clustering sample; Panel B displays the corresponding means in their original units. Blue indicates above-average values and orange below-average values. N = ", n_cluster, " member-Congress observations."), fig.width = 10, fig.height = 5}
+visual4_combined
+```
+
+# Discussion
+
+Our findings suggest that House members who receive a larger share of their campaign funding from defense contractor PACs tend to be more supportive of defense-related legislation. The relationship was observed within both parties and across both legislative categories, and remained statistically significant after accounting for party, HASC membership, and Congress. However, the relatively weak correlations indicate that defense PAC funding alone explains a limited amount of the variation in how members vote.
+
+The clustering results add nuance to this relationship. The two broad-support clusters voted similarly even though the lower-funded group received about one-seventh of the defense PAC share and contributions from fewer than half as many PACs, suggesting that substantial defense PAC funding is not necessary for consistent support. The different partisan compositions and voting patterns of the other two clusters highlight the importance of distinguishing defense authorization from foreign military aid rather than treating all defense-related legislation as one issue.
+
+Defense contractors may direct contributions toward members whose policy positions already align with their interests or who hold relevant positions, consistent with the higher funding and support among HASC members. Ideology, constituency interests, or military bases and defense contractors in members' districts could also explain both funding and votes. Although contributions preceded the votes, contractors could still base their giving on members' established positions.
+
+## Limitations
+
+Our observational design cannot establish causality. Eight PACs and eight votes capture only part of the industry's political activity, and differences in the number and content of votes across Congresses may affect comparability. OLS does not restrict predictions to the 0–100% range, and the clustering results are exploratory and depend on the variables and number of clusters chosen.
+
+Future research could add more legislation, members' ideology, and district-level defense industry measures, and examine whether changes in funding are associated with changes in voting over time. Overall, our findings suggest that defense PAC contributions are associated with congressional support for defense legislation, but these relationships should be viewed alongside political and institutional factors when examining how defense policy is shaped.
+
+# References
+
+The datasets and code associated with this report are available in the [SURV727 Final Project GitHub repository](https://github.com/hchris04/SURV727_Final_Project). The report uses saved data so that it can be reproduced without new API requests. An [interactive version of Figure 2](https://github.com/hchris04/SURV727_Final_Project/blob/main/output/visual2_interactive.html) is available for supplementary exploration.
+
+Federal Election Commission (FEC). (n.d.). OpenFEC API. https://api.open.fec.gov
+
+Library of Congress. (n.d.). Congress.gov API. https://api.congress.gov
+
+Office of the Clerk, U.S. House of Representatives. (n.d.). Roll call votes. https://clerk.house.gov
+
+U.S. House Committee on Armed Services. (2022–2024). Committee reports: H. Rept. 117-666, Report on the activities of the committee; H. Rept. 118-125, NDAA for FY2024; H. Rept. 118-529, Servicemember Quality of Life Improvement and NDAA for FY2025.
+
+United States Project. (n.d.). congress-legislators. https://github.com/unitedstates/congress-legislators
