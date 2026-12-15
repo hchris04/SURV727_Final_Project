@@ -8,8 +8,26 @@
 .Renviron
 .env
 
-# OS and knit by-products
+# Operating system files
 .DS_Store
 Thumbs.db
+
+# R Markdown and LaTeX by-products
 *_cache/
+*_files/
+*.knit.md
+*.utf8.md
+*.tex
+*.log
+*.aux
+*.out
+*.toc
 Rplots.pdf
+
+# Temporary testing and backup files
+paper_*test*.pdf
+paper_original.Rmd
+paper_verification.pdf
+pdf_test.Rmd
+pdf_test.pdf
+SURV727_replication_backup/
