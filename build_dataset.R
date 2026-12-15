@@ -141,9 +141,10 @@ if (file.exists("data/manual/hasc_members.csv")) {
     distinct(congress, bioguide_id, .keep_all = TRUE) %>%
     transmute(congress, bioguide_id, hasc = as.integer(hasc))
 } else {
-  message("data/manual/hasc_members.csv not found yet: hasc is left blank")
-  hasc <- vote_outcomes %>% transmute(congress, bioguide_id, hasc = NA_integer_)
-}
+  stop(
+    "Missing data/manual/hasc_members.csv. ",
+    "This file is required to reproduce the final analysis."
+  )}
 
 
 # ---- 6. Members in office on the first day of each Congress -------------------
@@ -196,7 +197,8 @@ analysis_data <- analysis_data %>%
          pct_yes_ndaa   = 100 * ndaa_yes / (ndaa_yes + ndaa_no),
          pct_yes_aid    = 100 * aid_yes / (aid_yes + aid_no),
          defense_share  = 100 * defense_dollars / total_receipts,
-         # money is very skewed, so the clustering and regression use logs;
+         # create log money variables for possible other analyses of skewed
+         #  contribution amounts. 
          # log1p keeps members with $0 at 0
          log_defense    = log1p(defense_dollars),
          log_receipts   = log(total_receipts),

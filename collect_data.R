@@ -17,6 +17,15 @@ library(readr)
 FEC_KEY      <- Sys.getenv("FEC_API_KEY")
 CONGRESS_KEY <- Sys.getenv("CONGRESS_API_KEY")
 
+# Verify that the required API keys are available
+if (FEC_KEY == "") {
+  stop("FEC_API_KEY is missing. See README.md for setup instructions.")
+}
+
+if (CONGRESS_KEY == "") {
+  stop("CONGRESS_API_KEY is missing. See README.md for setup instructions.")
+}
+
 FEC_URL         <- "https://api.open.fec.gov/v1/"
 CONGRESS_URL    <- "https://api.congress.gov/v3/house-vote/"
 CLERK_URL       <- "https://clerk.house.gov/evs/"
