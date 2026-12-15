@@ -45,14 +45,6 @@ output/
 
 Download as a zip file or clone this repository and set the working directory in RStudio to the repository's root folder.
 
-
-1. **API keys.** `collect_data.R` needs two free API keys, stored in your `~/.Renviron` file (never in the scripts or this repository):
-   ```
-   FEC_API_KEY=your_key_here
-   CONGRESS_API_KEY=your_key_here
-   ```
-   Keys are available from https://api.open.fec.gov/developers/ and https://api.congress.gov/sign-up/. Restart R after adding them.
-
 1. **Install packages.**
 ```r
 install.packages(c(
@@ -137,7 +129,7 @@ Note: External data sources may change over time, so newly collected records may
 
 ## Interactive Visualization
 
-An [interactive version of Figure 2](output/figure2_interactive.html) is included in the `output/` folder.
+An [interactive version of Figure 2](output/figure2_interactive.html) is included in the `output/` folder or accessible [here](https://hchris04.github.io/SURV727_Final_Project/output/figure2_interactive.html).
 
 The visualization allows users to explore individual member-Congress observations, including representative names, political party, committee membership, campaign receipts, defense PAC contributions, and legislative voting rates.
 
